@@ -19,14 +19,14 @@ export default function CalendarCell({
 }: CalendarCellProps) {
   if (day.date === null) {
     return (
-      <div className="min-h-[100px] border border-transparent rounded-md" />
+      <div className="min-h-[56px] md:min-h-[100px] border border-transparent rounded-md" />
     );
   }
 
   return (
     <div
       className={`
-        min-h-[100px] border rounded-md p-1
+        min-w-0 min-h-[56px] md:min-h-[100px] border rounded-md p-1
         ${
           day.isCurrentMonth
             ? isToday
@@ -52,7 +52,13 @@ export default function CalendarCell({
         {day.date}
       </div>
       {day.isCurrentMonth && tasks.length > 0 && (
-        <ul className="text-xs space-y-0.5">
+        // 狭い画面ではタスク名が読めないため件数のみ表示（全文は MonthTaskList に表示）
+        <div className="md:hidden rounded bg-blue-100 text-center text-xs font-medium text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
+          {tasks.length}件
+        </div>
+      )}
+      {day.isCurrentMonth && tasks.length > 0 && (
+        <ul className="hidden md:block text-xs space-y-0.5">
           {tasks.slice(0, 3).map((task) => (
             <li
               key={task.id}

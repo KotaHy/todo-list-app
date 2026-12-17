@@ -32,7 +32,7 @@ export default function CalendarGrid({
 
   return (
     <>
-      <div className="grid grid-cols-7 gap-1 mb-2">
+      <div className="grid grid-cols-7 gap-0.5 sm:gap-1 mb-2">
         {weekDays.map((day) => (
           <div
             key={day}
@@ -43,7 +43,7 @@ export default function CalendarGrid({
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1 mb-4">
+      <div className="grid grid-cols-7 gap-0.5 sm:gap-1 mb-4">
         {calendarDays.map((day, index) => (
           <CalendarCell
             key={index}

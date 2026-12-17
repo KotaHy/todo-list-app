@@ -2,11 +2,12 @@
 
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { format } from "date-fns";
 import { CalendarDay, Task, TasksByDate, User } from "./types";
 import CalendarHeader from "./CalendarHeader";
 import CalendarGrid from "./CalendarGrid";
+import MonthTaskList from "./MonthTaskList";
 import TaskForm from "./TaskForm";
 import LoadingCalendar from "./LoadingCalendar"; // LoadingCalendarをインポート
 
@@ -16,11 +17,33 @@ export default function Calendar() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [newTaskText, setNewTaskText] = useState("");
   const [newTaskNote, setNewTaskNote] = useState("");
+  const [newStartTime, setNewStartTime] = useState(""); // HH:mm
+  const [newEndTime, setNewEndTime] = useState(""); // HH:mm
   const [selectedAssigneeName, setSelectedAssigneeName] = useState("");
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState(false); // isLoading ステートを追加
   const [modalMessage, setModalMessage] = useState("");
   const [showModal, setShowModal] = useState(false);
+  const isBackdropPressed = useRef(false);
+
+  // 狭い画面ではタスク欄がモーダルになるため、表示中は背面をスクロールさせず、Escで閉じられるようにする
+  useEffect(() => {
+    if (!selectedDate) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing || showModal) return;
+      // Tailwind の lg と同じ境界。広い画面では横並び表示なので閉じない
+      if (window.matchMedia("(min-width: 64rem)").matches) return;
+      setSelectedDate(null);
+    };
+
+    document.body.classList.add("max-lg:overflow-hidden");
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("max-lg:overflow-hidden");
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [selectedDate, showModal]);
 
   useEffect(() => {
     fetch("/api/users")
@@ -127,11 +150,22 @@ export default function Calendar() {
     setSelectedDate(dateKey);
     setNewTaskText("");
     setNewTaskNote("");
+    setNewStartTime("");
+    setNewEndTime("");
     setSelectedAssigneeName("");
   };
 
   const handleAddTask = async () => {
     if (!selectedDate || !newTaskText.trim()) return;
+    if (newEndTime && newEndTime <= newStartTime) return;
+
+    // 時間用の列はないため、既存タスクの書き方に合わせてタスク名の先頭に付ける
+    let timePrefix = "";
+    if (newStartTime) {
+      timePrefix = newEndTime
+        ? `【${newStartTime} - ${newEndTime}】`
+        : `【${newStartTime}~】`;
+    }
 
     let users_id: number | null = null;
     if (selectedAssigneeName) {
@@ -143,7 +177,7 @@ export default function Calendar() {
 
     const taskData = {
       task_date: selectedDate,
-      task_name: newTaskText.trim(),
+      task_name: timePrefix + newTaskText.trim(),
       users_id: users_id,
       note: newTaskNote.trim() || null,
     };
@@ -172,6 +206,8 @@ export default function Calendar() {
 
         setNewTaskText("");
         setNewTaskNote("");
+        setNewStartTime("");
+        setNewEndTime("");
         setSelectedAssigneeName("");
       } else {
         const errorData = await res.json();
@@ -254,9 +290,9 @@ export default function Calendar() {
   };
 
   return (
-    <div className="w-full max-w-6xl bg-white rounded-xl shadow-md dark:bg-zinc-900 p-6">
-      <div className="flex gap-6">
-        <div className="flex-1">
+    <div className="w-full bg-white rounded-xl shadow-md dark:bg-zinc-900 p-2 sm:p-6">
+      <div className="flex gap-4">
+        <div className="flex-1 min-w-0">
           <div className="sticky top-0 z-10 bg-white dark:bg-zinc-900 pb-4">
             <CalendarHeader
               year={year}
@@ -274,39 +310,73 @@ export default function Calendar() {
           {isLoading ? (
             <LoadingCalendar />
           ) : (
-            <CalendarGrid
-              calendarDays={calendarDays}
-              tasks={tasks}
-              currentYear={year}
-              currentMonth={month}
-              onDateClick={handleDateClick}
-            />
+            <>
+              <CalendarGrid
+                calendarDays={calendarDays}
+                tasks={tasks}
+                currentYear={year}
+                currentMonth={month}
+                onDateClick={handleDateClick}
+              />
+              <MonthTaskList
+                calendarDays={calendarDays}
+                tasks={tasks}
+                month={month}
+                onDateClick={handleDateClick}
+              />
+            </>
           )}
         </div>
 
         {selectedDate && (
-          <div className="w-80 shrink-0">
-            <TaskForm
-              selectedDate={selectedDate}
-              tasks={tasks[selectedDate] || []}
-              users={users}
-              newTaskText={newTaskText}
-              newTaskNote={newTaskNote}
-              selectedAssignee={selectedAssigneeName}
-              onTaskTextChange={setNewTaskText}
-              onTaskNoteChange={setNewTaskNote}
-              onAssigneeChange={setSelectedAssigneeName}
-              onAddTask={handleAddTask}
-              onDeleteTask={handleDeleteTask}
-              onEditTask={handleEditTask}
-            />
+          // lg 未満はモーダル、lg 以上はカレンダー横のパネルとして表示
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 lg:static lg:z-auto lg:block lg:w-72 lg:shrink-0 lg:bg-transparent lg:p-0"
+            onMouseDown={(e) => {
+              isBackdropPressed.current = e.target === e.currentTarget;
+            }}
+            onClick={(e) => {
+              // 入力欄からのドラッグで閉じないよう、背景を押し始めた場合のみ閉じる
+              if (
+                isBackdropPressed.current &&
+                e.target === e.currentTarget &&
+                !window.matchMedia("(min-width: 64rem)").matches
+              ) {
+                setSelectedDate(null);
+              }
+            }}
+          >
+            <div className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-xl bg-white p-4 shadow-xl dark:bg-zinc-900 lg:max-h-none lg:max-w-none lg:overflow-visible lg:rounded-none lg:bg-transparent lg:p-0 lg:pt-4 lg:shadow-none dark:lg:bg-transparent">
+              <TaskForm
+                selectedDate={selectedDate}
+                tasks={tasks[selectedDate] || []}
+                users={users}
+                newTaskText={newTaskText}
+                newTaskNote={newTaskNote}
+                newStartTime={newStartTime}
+                newEndTime={newEndTime}
+                selectedAssignee={selectedAssigneeName}
+                onTaskTextChange={setNewTaskText}
+                onTaskNoteChange={setNewTaskNote}
+                onStartTimeChange={(time) => {
+                  setNewStartTime(time);
+                  if (!time) setNewEndTime(""); // 終了時間だけが残らないようにする
+                }}
+                onEndTimeChange={setNewEndTime}
+                onAssigneeChange={setSelectedAssigneeName}
+                onAddTask={handleAddTask}
+                onDeleteTask={handleDeleteTask}
+                onEditTask={handleEditTask}
+                onClose={() => setSelectedDate(null)}
+              />
+            </div>
           </div>
         )}
       </div>
 
       {/* エラーモーダル */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50">
           <div className="bg-white dark:bg-zinc-800 rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl">
             <div className="text-center">
               <h3 className="text-lg font-medium text-gray-900 dark:text-zinc-50 mb-2">

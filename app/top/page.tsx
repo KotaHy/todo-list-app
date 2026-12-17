@@ -48,7 +48,7 @@ export default function Top() {
         onSearchUserTasks={handleSearchUserTasks}
         isAdmin={isAdmin}
       />
-      <div className="flex flex-1 items-center justify-center p-4 pt-24">
+      <div className="flex flex-1 items-center min-w-0 justify-center p-2 pt-20 sm:p-4 sm:pt-24">
         <Calendar />
       </div>
     </div>
