@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { format } from "date-fns";
 import { CalendarDay, Task, TasksByDate, User } from "./types";
 import CalendarHeader from "./CalendarHeader";
@@ -10,6 +10,7 @@ import CalendarGrid from "./CalendarGrid";
 import MonthTaskList from "./MonthTaskList";
 import TaskForm from "./TaskForm";
 import LoadingCalendar from "./LoadingCalendar"; // LoadingCalendarをインポート
+import { sortTasksByDate } from "./taskSort";
 
 export default function Calendar() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -25,6 +26,9 @@ export default function Calendar() {
   const [modalMessage, setModalMessage] = useState("");
   const [showModal, setShowModal] = useState(false);
   const isBackdropPressed = useRef(false);
+
+  // 各日のタスクを開始時刻が早い順に並べたもの（表示はすべてこちらを使う）
+  const sortedTasks = useMemo(() => sortTasksByDate(tasks), [tasks]);
 
   // 狭い画面ではタスク欄がモーダルになるため、表示中は背面をスクロールさせず、Escで閉じられるようにする
   useEffect(() => {
@@ -224,31 +228,52 @@ export default function Calendar() {
 
   const handleEditTask = async (
     taskId: number,
-    data: { task_name: string; note: string | null; users_id: number | null; assignee_name: string | undefined }
+    data: {
+      task_name: string;
+      note: string | null;
+      users_id: number | null;
+      assignee_name: string | undefined;
+      task_date: string; // YYYY-MM-DD
+    }
   ) => {
     try {
       const res = await fetch("/api/tasks", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: taskId, task_name: data.task_name, note: data.note, users_id: data.users_id }),
+        body: JSON.stringify({
+          id: taskId,
+          task_name: data.task_name,
+          note: data.note,
+          users_id: data.users_id,
+          task_date: data.task_date,
+        }),
       });
 
       if (res.ok) {
         setTasks((prev) => {
-          const updated = { ...prev };
-          for (const dateKey in updated) {
-            updated[dateKey] = updated[dateKey].map((t) =>
-              t.id === taskId
-                ? {
-                    ...t,
-                    task_name: data.task_name,
-                    note: data.note,
-                    users_id: data.users_id ?? undefined,
-                    assignee_name: data.assignee_name,
-                  }
-                : t
-            );
+          // 日付が変わる場合があるため、元の日付から取り除いて新しい日付に入れ直す
+          const updated: TasksByDate = {};
+          let target: Task | undefined;
+          for (const dateKey in prev) {
+            updated[dateKey] = prev[dateKey].filter((t) => {
+              if (t.id === taskId) {
+                target = t;
+                return false;
+              }
+              return true;
+            });
           }
+          if (!target) return prev;
+
+          const editedTask: Task = {
+            ...target,
+            task_name: data.task_name,
+            note: data.note,
+            users_id: data.users_id ?? undefined,
+            assignee_name: data.assignee_name,
+            task_date: data.task_date,
+          };
+          updated[data.task_date] = [...(updated[data.task_date] || []), editedTask];
           return updated;
         });
       } else {
@@ -313,14 +338,14 @@ export default function Calendar() {
             <>
               <CalendarGrid
                 calendarDays={calendarDays}
-                tasks={tasks}
+                tasks={sortedTasks}
                 currentYear={year}
                 currentMonth={month}
                 onDateClick={handleDateClick}
               />
               <MonthTaskList
                 calendarDays={calendarDays}
-                tasks={tasks}
+                tasks={sortedTasks}
                 month={month}
                 onDateClick={handleDateClick}
               />
@@ -349,7 +374,7 @@ export default function Calendar() {
             <div className="max-h-full w-full max-w-md overflow-y-auto overscroll-contain rounded-xl bg-white p-4 shadow-xl dark:bg-zinc-900 lg:max-h-none lg:max-w-none lg:overflow-visible lg:rounded-none lg:bg-transparent lg:p-0 lg:pt-4 lg:shadow-none dark:lg:bg-transparent">
               <TaskForm
                 selectedDate={selectedDate}
-                tasks={tasks[selectedDate] || []}
+                tasks={sortedTasks[selectedDate] || []}
                 users={users}
                 newTaskText={newTaskText}
                 newTaskNote={newTaskNote}
