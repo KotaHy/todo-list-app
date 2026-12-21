@@ -19,7 +19,13 @@ interface TaskFormProps {
   onDeleteTask: (taskId: number) => void;
   onEditTask: (
     taskId: number,
-    data: { task_name: string; note: string | null; users_id: number | null; assignee_name: string | undefined }
+    data: {
+      task_name: string;
+      note: string | null;
+      users_id: number | null;
+      assignee_name: string | undefined;
+      task_date: string; // YYYY-MM-DD
+    }
   ) => void;
   onClose: () => void;
 }
@@ -47,6 +53,7 @@ export default function TaskForm({
   const [editText, setEditText] = useState("");
   const [editNote, setEditNote] = useState("");
   const [editAssignee, setEditAssignee] = useState("");
+  const [editDate, setEditDate] = useState(""); // YYYY-MM-DD
 
   const isTimeInvalid = newEndTime !== "" && newEndTime <= newStartTime;
 
@@ -55,6 +62,8 @@ export default function TaskForm({
     setEditText(task.task_name);
     setEditNote(task.note ?? "");
     setEditAssignee(task.assignee_name ?? "");
+    // task_date は時刻付きで返る場合があるため、表示中の日付を初期値にする
+    setEditDate(selectedDate);
   };
 
   const cancelEdit = () => {
@@ -62,13 +71,14 @@ export default function TaskForm({
   };
 
   const saveEdit = (taskId: number) => {
-    if (!editText.trim()) return;
+    if (!editText.trim() || !editDate) return;
     const assigneeUser = users.find((u) => u.user_name === editAssignee);
     onEditTask(taskId, {
       task_name: editText.trim(),
       note: editNote.trim() || null,
       users_id: assigneeUser?.id ?? null,
       assignee_name: assigneeUser?.user_name,
+      task_date: editDate,
     });
     setEditingTaskId(null);
   };
@@ -173,6 +183,13 @@ export default function TaskForm({
                   }}
                   className="w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-black shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50"
                 />
+                <input
+                  type="date"
+                  value={editDate}
+                  onChange={(e) => setEditDate(e.target.value)}
+                  aria-label="日付"
+                  className="w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-black shadow-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-50 dark:[color-scheme:dark]"
+                />
                 <textarea
                   value={editNote}
                   onChange={(e) => setEditNote(e.target.value)}
@@ -201,7 +218,8 @@ export default function TaskForm({
                   </button>
                   <button
                     onClick={() => saveEdit(task.id)}
-                    className="rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700"
+                    disabled={!editDate}
+                    className="disabled:cursor-not-allowed disabled:opacity-50 rounded-md bg-blue-600 px-3 py-1 text-sm font-medium text-white hover:bg-blue-700"
                   >
                     保存
                   </button>

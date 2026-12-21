@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const { id, task_name, note, users_id } = await req.json();
+    const { id, task_name, note, users_id, task_date } = await req.json();
 
     if (!id || !task_name) {
       return NextResponse.json(
@@ -151,9 +151,27 @@ export async function PUT(req: NextRequest) {
       );
     }
 
+    // 日付は指定されたときだけ更新する（YYYY-MM-DD 形式のみ受け付ける）
+    if (
+      task_date !== undefined &&
+      (typeof task_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(task_date))
+    ) {
+      return NextResponse.json(
+        { success: false, message: "日付の形式が不正です" },
+        { status: 400 }
+      );
+    }
+
+    const updateData: Record<string, unknown> = {
+      task_name,
+      note: note || null,
+      users_id: users_id || null,
+    };
+    if (task_date) updateData.task_date = task_date;
+
     const { data, error } = await supabase
       .from("mt_tasks")
-      .update({ task_name, note: note || null, users_id: users_id || null })
+      .update(updateData)
       .eq("id", id)
       .select();
 
